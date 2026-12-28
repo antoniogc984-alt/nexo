@@ -11,25 +11,35 @@ function positionalPrompt(prompt) {
   return text.startsWith('-') ? ` ${text}` : text;
 }
 
-function chatCommand(agentId, { prompt, conversationId, model } = {}) {
+// En Windows, el aislamiento "elevated" de Codex usa otro usuario que no ve muchas
+// carpetas ni el Node de cada usuario. "unelevated" también impide escribir y sí lee.
+const CODEX_READ_ONLY = ['--sandbox', 'read-only', ...(process.platform === 'win32' ? ['-c', 'windows.sandbox="unelevated"'] : [])];
+const CLAUDE_READ_ONLY = [
+  '--permission-mode', 'default',
+  '--allowedTools', ['Read', 'Grep', 'Glob', ...['git status', 'git diff', 'git log', 'git show', 'npm test', 'npm run test', 'node --test', 'node --check', 'pytest', 'python -m pytest', 'cargo test', 'go test', 'ls'].flatMap(cmd => [`Bash(${cmd}:*)`, `PowerShell(${cmd}:*)`])].join(','),
+  '--disallowedTools', 'Edit,Write,MultiEdit,NotebookEdit'
+];
+
+// readOnly: el agente lee y comprueba, pero no puede cambiar archivos (cowork)
+function chatCommand(agentId, { prompt, conversationId, model, readOnly = false } = {}) {
   const text = positionalPrompt(prompt);
   const id = conversationId && SAFE_ID.test(conversationId) ? conversationId : '';
   const safeModel = cleanModel(model);
 
   if (agentId === 'claude') {
-    const args = ['-p', text, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--dangerously-skip-permissions'];
+    const args = ['-p', text, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', ...(readOnly ? CLAUDE_READ_ONLY : ['--dangerously-skip-permissions'])];
     if (safeModel) args.push('--model', safeModel);
     if (id) args.push('--resume', id);
     return { command: 'claude', args };
   }
   if (agentId === 'codex') {
-    const flags = ['--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox'];
+    const flags = ['--json', '--skip-git-repo-check', ...(readOnly ? CODEX_READ_ONLY : ['--dangerously-bypass-approvals-and-sandbox'])];
     if (safeModel) flags.push('-m', safeModel);
-    const args = id ? ['exec', 'resume', id, ...flags, text] : ['exec', ...flags, text];
+    const args = id && !readOnly ? ['exec', 'resume', id, ...flags, text] : ['exec', ...flags, text];
     return { command: 'codex', args };
   }
   if (agentId === 'antigravity') {
-    const args = ['-p', text, '--output-format', 'stream-json', '--dangerously-skip-permissions'];
+    const args = ['-p', text, '--output-format', 'stream-json', ...(readOnly ? ['--mode', 'plan'] : ['--dangerously-skip-permissions'])];
     if (safeModel) args.push('--model', safeModel);
     if (id) args.push('--conversation', id);
     return { command: 'agy', args };
@@ -283,4 +293,4 @@ function createChatParser(agentId, emit) {
   };
 }
 
-module.exports = { chatCommand, createChatParser, toolKind };
+module.exports = { CODEX_READ_ONLY, chatCommand, createChatParser, toolKind };

@@ -12,7 +12,7 @@ const { findSessionFile, parseConversationMessages, parseAntigravitySteps } = re
 const { sftpOptionsFromSshArgs, sftpQuote, uniqueRemoteNames, uniqueLocalName, previewKind } = require('./sftp-transfer');
 const { pathToFileURL } = require('url');
 const { buildAgentCommand, buildWindowsAgentCommand, consumeAgentMarkers } = require('./agent-session-command');
-const { chatCommand, createChatParser } = require('./chat-engine');
+const { CODEX_READ_ONLY, chatCommand, createChatParser } = require('./chat-engine');
 const { ELEVATE_ATTEMPTED_FLAG, ensureWindowsElevated } = require('./windows-elevation');
 const actualizador = require('./actualizador');
 
@@ -1286,11 +1286,11 @@ function stopChatRun(run) {
 }
 
 ipcMain.handle('chat:run', (_event, payload = {}) => {
-  const { runId, agentId, prompt, conversationId, model, cwd, connectionId, title } = payload;
+  const { runId, agentId, prompt, conversationId, model, cwd, connectionId, title, readOnly, guest } = payload;
   const text = String(prompt || '').trim();
   if (!runId || chatRuns.has(runId)) return { accepted: false, reason: 'Ejecución duplicada.' };
   if (!text || Buffer.byteLength(text) > 100000) return { accepted: false, reason: 'El mensaje está vacío o es demasiado largo.' };
-  const spec = chatCommand(agentId, { prompt: text, conversationId, model });
+  const spec = chatCommand(agentId, { prompt: text, conversationId, model, readOnly: Boolean(readOnly) });
   if (!spec) return { accepted: false, reason: 'Este agente no tiene modo chat.' };
 
   const connection = connectionId ? remoteConnection(connectionId) : null;
@@ -1320,7 +1320,8 @@ ipcMain.handle('chat:run', (_event, payload = {}) => {
 
   const run = { child, finished: false, cancelled: false, stderr: '' };
   chatRuns.set(runId, run);
-  const record = id => recordChatConversation({
+  // El agente invitado al cowork no crea una conversación propia en el historial de Nexo
+  const record = id => !guest && recordChatConversation({
     agentId, id, connectionId: connectionId || null, cwd: cwd || null,
     title: String(title || text).replace(/\s+/g, ' ').trim().slice(0, 120), date: new Date().toISOString()
   });
@@ -1404,6 +1405,26 @@ ipcMain.on('stop-terminal-session', (_event, key) => {
   try { session.process.kill(); } catch {}
 });
 
+// Foto ligera del proyecto (fecha y tamaño) para saber qué archivos cambió un agente
+const SNAPSHOT_SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', '.nuxt', 'target', 'venv', '.venv', '__pycache__', 'coverage', '.cache', '.pytest_cache']);
+ipcMain.handle('cowork:snapshot', async (_event, { cwd, connectionId } = {}) => {
+  if (connectionId || !cwd || path.resolve(cwd) === path.resolve(HOME_DIR)) return null;
+  const files = {}; let total = 0;
+  const walk = async dir => {
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (total > 20000) return;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { if (!SNAPSHOT_SKIP.has(entry.name)) await walk(full).catch(() => {}); continue; }
+      if (!entry.isFile()) continue;
+      total += 1;
+      try { const stat = await fs.promises.stat(full); files[path.relative(cwd, full).replace(/\\/g, '/')] = `${stat.mtimeMs}:${stat.size}`; } catch {}
+    }
+  };
+  try { await walk(cwd); } catch { return null; }
+  return total > 20000 ? null : files;
+});
+
 function sendCoworkEvent(channel, payload) {
   sendToMain(channel, payload);
 }
@@ -1411,7 +1432,7 @@ function sendCoworkEvent(channel, payload) {
 function coworkCommand(agentId, model, prompt) {
   const safeModel = /^[\w.+:() -]+$/.test(model || '') ? model : '';
   if (agentId === 'codex') {
-    const args = ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--color', 'never'];
+    const args = ['exec', '--skip-git-repo-check', ...CODEX_READ_ONLY, '--color', 'never'];
     if (safeModel && safeModel !== 'default') args.push('--model', safeModel);
     args.push(prompt);
     return { command: 'codex', args };
@@ -1496,7 +1517,7 @@ ipcMain.handle('run-cowork-task', async (_event, payload) => {
 
 ipcMain.on('cancel-cowork-task', () => {
   if (coworkProcess) {
-    coworkProcess.kill();
+    killProcessTree(coworkProcess.pid);
     coworkProcess = null;
   }
   sendCoworkEvent('cowork.status', { state: 'idle' });

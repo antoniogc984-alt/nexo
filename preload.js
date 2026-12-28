@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getConversationMessages: (agentId, id) => ipcRenderer.invoke('conversation:messages', { agentId, id }),
   openChatLink: (url) => ipcRenderer.invoke('chat:open-link', url),
   getAgentCapabilities: (agentId) => ipcRenderer.invoke('get-agent-capabilities', agentId),
+  coworkSnapshot: (payload) => ipcRenderer.invoke('cowork:snapshot', payload),
   runCoworkTask: (payload) => ipcRenderer.invoke('run-cowork-task', payload),
   cancelCoworkTask: () => ipcRenderer.send('cancel-cowork-task'),
   onCoworkStatus: (callback) => ipcRenderer.on('cowork.status', (_event, data) => callback(data)),

@@ -304,10 +304,10 @@ const selectedModels = JSON.parse(localStorage.getItem('nexo.agentModels') || '{
 const routingModes = JSON.parse(localStorage.getItem('nexo.routingModes') || '{}');
 const lastConvCount = {};
 const COWORK_MODES = {
-  review: { label: 'Revisar', title: 'REVISIÓN', help: 'El segundo agente audita la solución del principal.' },
-  divide: { label: 'Dividir', title: 'DIVISIÓN', help: 'Nexo asigna análisis y validación sin duplicar la implementación.' },
-  delegate: { label: 'Delegar', title: 'DELEGACIÓN', help: 'Tú defines exactamente la subtarea del segundo agente.' },
-  parallel: { label: 'Paralelo', title: 'PARALELO', help: 'El segundo agente explora una solución alternativa e independiente.' }
+  review: { label: 'Supervisar', title: 'SUPERVISIÓN', help: 'El segundo agente revisa el trabajo terminado y pide correcciones hasta aprobarlo.' },
+  divide: { label: 'Repartir', title: 'REPARTO', help: 'Cada agente hace una parte con sus propios archivos y el principal las une.' },
+  delegate: { label: 'Delegar', title: 'DELEGACIÓN', help: 'Tú decides qué parte hace el segundo agente mientras el principal hace el resto.' },
+  parallel: { label: 'Comparar', title: 'COMPARACIÓN', help: 'El segundo agente propone otra solución y el principal toma lo mejor.' }
 };
 if (!COWORK_MODES[coworkMode]) coworkMode = 'divide';
 
@@ -680,8 +680,8 @@ function buildCoworkAssignment(mode, task) {
   };
 }
 
-function pickModel(agentId, tier) {
-  const ids = availableModels.map(model => model.id);
+function pickModel(agentId, tier, models = availableModels) {
+  const ids = models.map(model => model.id);
   const firstMatch = patterns => ids.find(id => patterns.some(pattern => pattern.test(id)));
 
   if (agentId === 'codex') {
@@ -1071,7 +1071,7 @@ function setChatAttachStatus(message, error = false) {
 }
 
 function updateChatComposer() {
-  const run = chatSessionRun();
+  const run = chatSessionRun() || (coworkFlow?.sessionId === currentTerminalSessionId ? coworkFlow : null);
   chatForm.classList.toggle('busy', Boolean(run));
   chatSend.disabled = !run && uploadingAttachments.has(currentTerminalSessionId);
   chatSend.title = run ? 'Detener la respuesta' : 'Enviar (↵)';
@@ -1084,7 +1084,7 @@ function updateChatComposer() {
   chatAgentChip.append(dot, document.createTextNode(agent.name));
   const powerKey = { light: 'baja', auto: 'auto', power: 'alta', manual: 'manual' }[routingModes[currentAgentId] || 'auto'] || 'auto';
   chatModelChip.textContent = `${powerKey} · ${activeModel === 'default' ? 'predeterminado' : activeModel}`;
-  chatInput.placeholder = run ? `${agent.name} está trabajando… puedes ir escribiendo` : `Escribe a ${agent.name}…`;
+  chatInput.placeholder = run ? `${run === coworkFlow ? agents[run.guestId].name : agent.name} está trabajando… puedes ir escribiendo` : `Escribe a ${agent.name}…`;
 }
 
 function updateChatAgentState(state, ready) {
@@ -1336,7 +1336,7 @@ function createChatCard(message) {
   if (message.cowork) {
     card.classList.add('cowork');
     const badge = document.createElement('span'); badge.className = 'chat-msg-badge';
-    badge.textContent = `COWORK · ${(COWORK_MODES[message.coworkMode]?.label || 'apoyo').toUpperCase()}`;
+    badge.textContent = coworkBadge(message);
     head.appendChild(badge);
   }
   head.appendChild(time);
@@ -1449,7 +1449,7 @@ function paintAssistant(message, structural = false) {
     refs.thinking = buildThinkingIndicator();
     if (message.cowork) {
       refs.thinking.el.classList.add('cowork-thinking');
-      refs.thinking.phrase.textContent = 'Trabajando en paralelo';
+      refs.thinking.phrase.textContent = message.coworkMode === 'review' ? 'Supervisando' : 'Trabajando en paralelo';
       refs.thinking.phrase.classList.add('in');
       refs.thinking.detail.textContent = message.coworkLabel || '';
     }
@@ -1467,7 +1467,7 @@ function paintAssistant(message, structural = false) {
     error.className = `chat-error${message.status === 'cancelled' ? ' cancelled' : ''}`;
     const text = document.createElement('span'); text.textContent = message.error || 'El agente no pudo responder.';
     error.appendChild(text);
-    if (message.status === 'error') {
+    if (message.status === 'error' && !message.cowork) {
       const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Reintentar';
       retry.addEventListener('click', () => retryMessage(message));
       error.appendChild(retry);
@@ -1828,6 +1828,7 @@ function ensureThinkingTimer() {
     const run = chatSessionRun();
     if (!chatRunsById.size && !coworkPending) { clearInterval(thinkingTimer); thinkingTimer = null; return; }
     if (run) refreshThinking(run, tick % 3 === 0);
+    for (const guest of chatRunsById.values()) if (guest.guest && guest.sessionId === currentTerminalSessionId) refreshThinking(guest, tick % 3 === 0);
     const coworkThinking = coworkPending && messageRefs.get(coworkPending.message)?.thinking;
     if (coworkThinking) coworkThinking.time.textContent = formatDuration(Date.now() - coworkPending.message.startedAt);
   }, 1000);
@@ -1838,6 +1839,7 @@ function setRunPhase(run, phase, detail) {
   if (run.phase === phase) return;
   run.phase = phase;
   run.phaseChanged = true;
+  if (run.guest) { refreshThinking(run); return; }
   if (run.sessionId === currentTerminalSessionId) {
     const mood = PHASE_MOOD[phase] || 'thinking';
     setMainState(phase === 'writing' ? 'working' : 'thinking', true);
@@ -2022,21 +2024,23 @@ function chatTitleFrom(text) {
   return clean.length > 60 ? `${clean.slice(0, 59)}…` : clean;
 }
 
-async function sendChat(text, { display, files, cowork = true } = {}) {
+async function sendChat(text, { display, files, cowork = true, step = false, firstTurn = false, routeText, onDone } = {}) {
   const prompt = String(text || '').trim();
   if (!prompt || !chatCapable() || !currentTerminalSessionId) return false;
   const sessionId = currentTerminalSessionId;
   const agentId = currentAgentId;
   if (chatRunsBySession.has(sessionId)) return false;
+  if (!step && coworkFlow?.sessionId === sessionId) return false;
+  if (cowork && !step && coworkActive() && startCoworkFlow(prompt, { display, files })) return true;
 
   const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const model = routeForPrompt(prompt);
+  const model = routeForPrompt(routeText || prompt);
   if (model !== 'default') activeModel = model;
   const conversation = conversationBySession.get(sessionId);
   const conversationId = conversation?.id || currentConversationId || null;
-  const userMessage = { role: 'user', text: display || prompt, files, at: Date.now() };
+  const userMessage = { role: 'user', text: display || prompt, prompt: firstTurn ? routeText : prompt, step: step && !firstTurn, files, at: Date.now() };
   const assistant = { role: 'assistant', agentId, segments: [], status: 'running', startedAt: Date.now(), runId };
-  const run = { id: runId, sessionId, agentId, message: assistant, phase: 'start', detail: '', title: chatTitleFrom(display || prompt), pendingBreak: false };
+  const run = { id: runId, sessionId, agentId, message: assistant, phase: 'start', detail: '', title: chatTitleFrom(display || prompt), pendingBreak: false, onDone };
   run.alexaRequestId = alexaPendingBySession.get(sessionId);
   alexaPendingBySession.delete(sessionId);
   chatSessionMessages(sessionId).push(userMessage, assistant);
@@ -2064,7 +2068,6 @@ async function sendChat(text, { display, files, cowork = true } = {}) {
   clearTimeout(moodResetTimer);
   setMainState('thinking', true);
   markLiveConversation();
-  if (cowork) setTimeout(() => { if (currentTerminalSessionId === sessionId) dispatchCoworkTask(prompt); }, 220);
 
   let result;
   try {
@@ -2081,6 +2084,7 @@ async function sendChat(text, { display, files, cowork = true } = {}) {
 
 function finishChatRun(run, { ok, error, cancelled, text }) {
   if (!chatRunsById.has(run.id)) return;
+  if (run.guest) { finishGuestRun(run, { ok, error, cancelled, text }); return; }
   chatRunsById.delete(run.id);
   chatRunsBySession.delete(run.sessionId);
   const message = run.message;
@@ -2108,6 +2112,7 @@ function finishChatRun(run, { ok, error, cancelled, text }) {
     markLiveConversation();
     if (ok && run.agentId === currentAgentId) renderConversations(currentAgentId);
   }
+  run.onDone?.({ ok: Boolean(ok), cancelled: Boolean(cancelled), error, text: message.text });
   if (ok && pendingCoworkResult && isCurrent) {
     const review = pendingCoworkResult;
     pendingCoworkResult = null;
@@ -2126,6 +2131,7 @@ window.electronAPI.onChatEvent(event => {
   const message = run.message;
   let structural = false;
   if (event.type === 'session') {
+    if (run.guest) return;
     conversationBySession.set(run.sessionId, { id: event.id, title: run.title });
     if (run.sessionId === currentTerminalSessionId) {
       currentConversationId = event.id;
@@ -2236,9 +2242,10 @@ function retryMessage(message) {
   const index = messages.indexOf(message);
   const previous = messages.slice(0, index).reverse().find(item => item.role === 'user');
   if (!previous) return;
-  messages.splice(index - 1, 2);
+  messages.splice(index, 1);
+  messages.splice(messages.indexOf(previous), 1);
   renderChatMessages();
-  sendChat(previous.text, { files: previous.files });
+  sendChat(previous.prompt || previous.text, { display: previous.text, files: previous.files, cowork: !previous.step });
 }
 
 function markLiveConversation() {
@@ -2253,9 +2260,9 @@ function autosizeChatInput() {
 chatForm.addEventListener('submit', async event => {
   event.preventDefault();
   const run = chatSessionRun();
-  if (run) {
-    window.electronAPI.cancelChat(run.id);
-    chatSend.disabled = true;
+  if (run || coworkFlow?.sessionId === currentTerminalSessionId) {
+    stopCoworkFlow('Detuviste el cowork.');
+    if (run) { window.electronAPI.cancelChat(run.id); chatSend.disabled = true; }
     return;
   }
   if (uploadingAttachments.has(currentTerminalSessionId)) return;
@@ -2277,7 +2284,7 @@ chatForm.addEventListener('submit', async event => {
 chatInput.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
-    if (!chatSessionRun()) chatForm.requestSubmit();
+    if (!chatSessionRun() && coworkFlow?.sessionId !== currentTerminalSessionId) chatForm.requestSubmit();
   }
 });
 chatInput.addEventListener('input', () => { autosizeChatInput(); companion.noteActivity(); });
@@ -2380,11 +2387,214 @@ function dispatchCoworkTask(task) {
       if (!card) showCoworkNotice(`Cowork no pudo iniciar: ${result?.reason || 'error desconocido'}`);
       setPeerState('error');
     });
-    if (!card) showCoworkNotice(`${cowork.name} · ${COWORK_MODES[coworkMode].label.toLowerCase()}: ${assignment.label}`, 'info');
+    if (!card) showCoworkNotice(`${cowork.name} solo aconseja en la vista Terminal: ${assignment.label}. Para repartir o supervisar de verdad, usa la vista Chat.`, 'info');
   }
 }
 
 let coworkPending = null;
+
+// ---------- Cowork en el chat: los agentes trabajan por turnos coordinados ----------
+let coworkFlow = null; // { sessionId, principalId, guestId, mode, task, guestRun, cancelled }
+
+class CoworkStop extends Error {}
+
+function coworkBadge(message) {
+  const verdict = { approved: ' · APROBADO', changes: ' · PIDE CAMBIOS', blocked: ' · NO PUDO REVISAR', unclear: ' · SIN VEREDICTO' }[message.coworkVerdict] || '';
+  return `COWORK · ${(COWORK_MODES[message.coworkMode]?.label || 'apoyo').toUpperCase()}${verdict}`;
+}
+
+// Devuelve true si el cowork se encarga del mensaje
+function startCoworkFlow(task, { display, files } = {}) {
+  const mode = coworkMode;
+  const subtask = coworkDelegate.trim();
+  if (mode === 'delegate' && !subtask) {
+    showCoworkNotice('Escribe en el centro de control la subtarea que quieres delegar. Esta vez responde solo el agente principal.');
+    return false;
+  }
+  if (!CoworkFlow.worthCowork(task)) {
+    showCoworkNotice('Mensaje sencillo: responde solo el agente principal para no gastar de más.', 'info');
+    return false;
+  }
+  const flow = { sessionId: currentTerminalSessionId, principalId: currentAgentId, guestId: coworkAgentId, mode, task, subtask, display, files, cwd: currentProjectPath, connectionId: activeConnectionId, guestRun: null, cancelled: false };
+  coworkFlow = flow;
+  coworkNotice.hidden = true;
+  const steps = { review: superviseFlow, divide: divideFlow, delegate: delegateFlow, parallel: compareFlow }[mode];
+  steps(flow).then(
+    ({ text, ok = true }) => { endCoworkFlow(flow); if (flow.sessionId === currentTerminalSessionId) { setPeerState(ok ? 'happy' : 'error'); showCoworkNotice(text, ok ? 'info' : 'error'); } },
+    error => { endCoworkFlow(flow); if (flow.sessionId === currentTerminalSessionId) { setPeerState(flow.cancelled ? 'idle' : 'error'); showCoworkNotice(flow.cancelled || error.message, flow.cancelled ? 'info' : 'error'); } }
+  );
+  return true;
+}
+
+function endCoworkFlow(flow) {
+  if (flow.guestRun) window.electronAPI.cancelChat(flow.guestRun.id);
+  if (coworkFlow === flow) coworkFlow = null;
+  updateChatComposer();
+}
+
+function stopCoworkFlow(reason) {
+  const flow = coworkFlow;
+  if (!flow) return;
+  flow.cancelled = reason;
+  if (flow.guestRun) window.electronAPI.cancelChat(flow.guestRun.id);
+  else if (!chatRunsBySession.has(flow.sessionId)) endCoworkFlow(flow);
+}
+
+function checkCowork(flow) { if (flow.cancelled) throw new CoworkStop(flow.cancelled); }
+
+function coworkStep(flow, text) {
+  checkCowork(flow);
+  showCoworkNotice(text, 'info');
+}
+
+const coworkNames = flow => ({ principal: agents[flow.principalId].name, guest: agents[flow.guestId].name });
+const coworkSnapshot = flow => window.electronAPI.coworkSnapshot({ cwd: flow.cwd, connectionId: flow.connectionId }).catch(() => null);
+
+// Turno del agente principal, dentro de su misma conversación
+async function principalTurn(flow, prompt, options = {}) {
+  checkCowork(flow);
+  const result = await new Promise(resolve => {
+    sendChat(prompt, { ...options, cowork: false, step: true, routeText: flow.task, onDone: resolve })
+      .then(started => { if (!started) resolve({ ok: false, error: 'el agente principal estaba ocupado' }); });
+  });
+  if (result.cancelled) flow.cancelled ||= 'Detuviste el cowork.';
+  checkCowork(flow);
+  if (!result.ok) throw new CoworkStop(`Cowork detenido: ${coworkNames(flow).principal} no pudo terminar. ${String(result.error || '').slice(0, 300)}`);
+  return result;
+}
+
+// Turno del agente invitado: se ve en vivo en su propia tarjeta
+async function guestTurn(flow, prompt, { label, readOnly = false } = {}) {
+  checkCowork(flow);
+  // Solo modelos que la cuenta del invitado tiene de verdad
+  const models = (await window.electronAPI.getAgentCapabilities(flow.guestId).catch(() => null))?.models || [];
+  checkCowork(flow);
+  const model = models.length ? pickModel(flow.guestId, selectedTier(flow.task) === 'power' ? 'power' : 'light', models) : 'default';
+  let result = await guestRun(flow, prompt, { label, readOnly, model });
+  checkCowork(flow);
+  // Si aun así el servicio lo rechaza, continúa con el predeterminado del agente
+  if (!result.ok && model !== 'default' && /\bmodel\b/i.test(result.error || '')) {
+    const again = result.worked && !readOnly ? `${prompt}\n\nNota de Nexo: tu intento anterior se cortó. Puede haber trabajo tuyo a medias en tus archivos: revísalo y continúa desde ahí.` : prompt;
+    result = await guestRun(flow, again, { label, readOnly, model: 'default' });
+    checkCowork(flow);
+  }
+  if (!result.text?.trim() && result.ok) result = { ...result, ok: false, error: 'terminó sin responder' };
+  return result;
+}
+
+function guestRun(flow, prompt, { label, readOnly, model }) {
+  return new Promise(resolve => {
+    const id = `cowork-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const message = { role: 'assistant', agentId: flow.guestId, cowork: true, coworkLabel: label, coworkMode: flow.mode, segments: [], status: 'running', startedAt: Date.now(), runId: id };
+    const run = { id, guest: true, sessionId: flow.sessionId, agentId: flow.guestId, message, phase: 'start', detail: label, title: label, pendingBreak: false, onDone: resolve, flow };
+    flow.guestRun = run;
+    chatRunsById.set(id, run);
+    chatSessionMessages(flow.sessionId).push(message);
+    if (flow.sessionId === currentTerminalSessionId && !agentChat.hidden) { appendChatCard(message); keepChatPinned(); }
+    ensureThinkingTimer();
+    setPeerState('thinking');
+    updateChatComposer();
+    window.electronAPI.runChat({ runId: id, agentId: flow.guestId, prompt, model, title: label, cwd: flow.cwd, connectionId: flow.connectionId, readOnly, guest: true })
+      .catch(error => ({ accepted: false, reason: error.message }))
+      .then(result => { if (!result?.accepted) finishChatRun(run, { ok: false, error: result?.reason || 'No se pudo iniciar el agente.' }); });
+  });
+}
+
+function finishGuestRun(run, { ok, error, cancelled, text }) {
+  chatRunsById.delete(run.id);
+  if (run.flow.guestRun === run) run.flow.guestRun = null;
+  const message = run.message;
+  if (ok && !message.segments.some(seg => seg.type === 'text' && seg.text.trim()) && text) message.segments.push({ type: 'text', text });
+  message.segments.forEach(seg => { if (seg.type === 'tool' && seg.status === 'running') seg.status = ok ? 'done' : 'error'; });
+  message.status = ok ? 'done' : cancelled ? 'cancelled' : 'error';
+  message.error = ok ? '' : cancelled ? (run.flow.cancelled || 'Cowork detenido.') : error;
+  message.endedAt = Date.now();
+  message.text = messageText(message);
+  // El veredicto es lo último que dice, no lo que comenta mientras trabaja
+  if (ok && run.flow.mode === 'review') message.coworkVerdict = CoworkFlow.parseVerdict(message.text);
+  if (run.sessionId === currentTerminalSessionId && messageRefs.get(message)) {
+    paintAssistant(message, true);
+    const badge = messageRefs.get(message).card.querySelector('.chat-msg-badge');
+    if (badge) badge.textContent = coworkBadge(message);
+    setPeerState(ok ? 'happy' : 'error');
+    keepChatPinned();
+  }
+  run.onDone({ ok: Boolean(ok), cancelled: Boolean(cancelled), error, text: message.text, segments: message.segments, worked: message.segments.length > 0 });
+}
+
+async function superviseFlow(flow) {
+  const names = coworkNames(flow);
+  const before = await coworkSnapshot(flow);
+  let work = await principalTurn(flow, flow.task, { display: flow.display, files: flow.files, firstTurn: true });
+  let previous = '';
+  for (let round = 1; ; round++) {
+    const changes = CoworkFlow.diffSnapshots(before, await coworkSnapshot(flow));
+    coworkStep(flow, round === 1 ? `${names.guest} está supervisando el resultado.` : `${names.guest} comprueba las correcciones.`);
+    const review = await guestTurn(flow, CoworkFlow.reviewPrompt({ task: flow.task, ...names, answer: work.text, changes, previous, round }), { label: round === 1 ? 'supervisa el trabajo terminado' : 'comprueba las correcciones', readOnly: true });
+    if (!review.ok) return { ok: false, text: `${names.guest} no pudo supervisar: ${String(review.error || '').slice(0, 300)}. El trabajo queda sin revisar.` };
+    const verdict = CoworkFlow.parseVerdict(review.text);
+    const fixes = round - 1;
+    if (verdict === 'approved') return { text: `${names.guest} aprobó el resultado${fixes ? ` después de ${fixes} ${fixes === 1 ? 'corrección' : 'correcciones'}` : ''}.` };
+    if (verdict !== 'changes') return { ok: false, text: verdict === 'blocked' ? `${names.guest} no pudo ver los archivos. El trabajo queda sin revisar.` : `${names.guest} no dio un veredicto claro. Lee su revisión antes de dar el trabajo por bueno.` };
+    if (fixes >= CoworkFlow.MAX_CORRECTIONS) return { ok: false, text: `Tras ${fixes} correcciones, ${names.guest} sigue pidiendo cambios. Lee su última revisión y decide.` };
+    coworkStep(flow, `${names.guest} pidió cambios. ${names.principal} los está corrigiendo.`);
+    previous = review.text;
+    work = await principalTurn(flow, CoworkFlow.fixPrompt({ guest: names.guest, review: review.text }), { display: `Corrige lo que pide ${names.guest}` });
+  }
+}
+
+async function divideFlow(flow) {
+  const names = coworkNames(flow);
+  const before = await coworkSnapshot(flow);
+  coworkStep(flow, `Paso 1 de 3: ${names.principal} prepara el reparto.`);
+  const planned = await principalTurn(flow, CoworkFlow.planPrompt({ task: flow.task, ...names }), { display: flow.display || flow.task, files: flow.files, firstTurn: true });
+  const plan = CoworkFlow.parsePlan(planned.text);
+  if (!plan.split) {
+    coworkStep(flow, `Sin reparto: ${plan.reason}. ${names.principal} hace la tarea completa.`);
+    await principalTurn(flow, `No se reparte. Haz tú la tarea completa ahora y compruébala:\n\n${flow.task.slice(0, 14000)}`, { display: 'Haz la tarea completa' });
+    return { text: `${names.principal} hizo la tarea sin repartirla: ${plan.reason}.` };
+  }
+  coworkStep(flow, `Paso 2 de 3: ${names.principal} y ${names.guest} trabajan a la vez, cada uno en sus archivos.`);
+  const shared = { task: flow.task, contract: plan.contract };
+  return joinWork(flow, before, plan.principal.files,
+    { prompt: CoworkFlow.partPrompt({ ...shared, me: names.principal, other: names.guest, mine: plan.principal, theirs: plan.guest }), display: `Tu parte: ${plan.principal.task}` },
+    { prompt: CoworkFlow.partPrompt({ ...shared, me: names.guest, other: names.principal, mine: plan.guest, theirs: plan.principal, isGuest: true }), label: plan.guest.task });
+}
+
+async function delegateFlow(flow) {
+  const names = coworkNames(flow);
+  const before = await coworkSnapshot(flow);
+  const prompts = CoworkFlow.delegatePrompts({ task: flow.task, subtask: flow.subtask, ...names });
+  coworkStep(flow, `${names.guest} hace la subtarea delegada mientras ${names.principal} hace el resto.`);
+  return joinWork(flow, before, [], { prompt: prompts.principal, display: flow.display || flow.task, files: flow.files, firstTurn: true }, { prompt: prompts.guest, label: flow.subtask });
+}
+
+// Los dos trabajan a la vez; después el principal une y comprueba
+async function joinWork(flow, before, principalFiles, mine, theirs) {
+  const names = coworkNames(flow);
+  const guest = guestTurn(flow, theirs.prompt, { label: theirs.label }).catch(error => ({ ok: false, error: error.message }));
+  await principalTurn(flow, mine.prompt, { display: mine.display, files: mine.files, firstTurn: mine.firstTurn });
+  if (flow.guestRun) coworkStep(flow, `${names.principal} terminó su parte. Falta la de ${names.guest}.`);
+  updateChatComposer();
+  const result = await guest;
+  const changes = CoworkFlow.diffSnapshots(before, await coworkSnapshot(flow));
+  coworkStep(flow, `${flow.mode === 'divide' ? 'Paso 3 de 3: ' : ''}${names.principal} une las dos partes y las comprueba.`);
+  await principalTurn(flow, CoworkFlow.integratePrompt({ guest: names.guest, result, changes, trespassed: CoworkFlow.trespassedFiles(result.segments, principalFiles) }), { display: result.ok ? `Une tu parte con la de ${names.guest}` : `Termina la parte de ${names.guest}` });
+  return result.ok ? { text: `${names.principal} y ${names.guest} hicieron su parte y el resultado está unido.` } : { ok: false, text: `${names.guest} no pudo terminar su parte y la completó ${names.principal}.` };
+}
+
+async function compareFlow(flow) {
+  const names = coworkNames(flow);
+  coworkStep(flow, `${names.guest} prepara otra solución mientras ${names.principal} trabaja.`);
+  const guest = guestTurn(flow, CoworkFlow.alternativePrompt({ task: flow.task, ...names }), { label: 'prepara otra solución', readOnly: true }).catch(error => ({ ok: false, error: error.message }));
+  await principalTurn(flow, flow.task, { display: flow.display, files: flow.files, firstTurn: true });
+  updateChatComposer();
+  const result = await guest;
+  if (!result.ok) return { ok: false, text: `${names.guest} no pudo preparar su alternativa: ${String(result.error || '').slice(0, 300)}` };
+  coworkStep(flow, `${names.principal} compara las dos soluciones.`);
+  await principalTurn(flow, CoworkFlow.comparePrompt({ guest: names.guest, text: result.text }), { display: `Compara con la alternativa de ${names.guest}` });
+  return { text: `${names.principal} comparó su solución con la de ${names.guest}.` };
+}
 
 function startCoworkCard(agentId, label) {
   const sessionId = currentTerminalSessionId;
@@ -2473,6 +2683,9 @@ function showCoworkNotice(message, kind = 'error') {
   coworkNoticeText.textContent = message;
   coworkNotice.dataset.kind = kind;
   coworkNotice.hidden = false;
+  // En el chat va encima del cuadro de escritura, sin tapar sus botones
+  const box = coworkNotice.offsetParent?.getBoundingClientRect();
+  coworkNotice.style.bottom = box && chatModeActive() && !agentChat.hidden ? `${Math.round(box.bottom - chatForm.getBoundingClientRect().top + 10)}px` : '';
 }
 
 window.electronAPI.onTerminalActivated(({ sessionId, snapshot, agentState, ready }) => {
@@ -2775,6 +2988,7 @@ function refreshIdentityState() {
 }
 
 function setCoworkAgent(id) {
+  if (coworkFlow && coworkFlow.guestId !== id) stopCoworkFlow('Cowork cancelado al cambiar de agente invitado.');
   coworkAgentId = id || null;
   coworkWorking = false;
   pendingCoworkResult = null;
@@ -2954,6 +3168,7 @@ function startAgent(agentId, conversation = null, restart = false, terminalTabId
   const previousAttachments = preserveChat && currentTerminalSessionId ? [...chatSessionAttachments()] : null;
   stopChatSync();
   chatActivity.hidden = true;
+  stopCoworkFlow('Cowork cancelado al cambiar de sesión. Lo que estuviera haciendo el invitado puede quedar a medias.');
   window.electronAPI.cancelCoworkTask();
   finishCoworkCard(false, 'Cowork cancelado al cambiar de sesión.');
   setCoworkAgent(null);
@@ -3031,6 +3246,7 @@ function goHome() {
   if (currentAgentId) {
     // Los agentes que siguen trabajando no se detienen al volver al inicio.
     window.electronAPI.stopIdleTerminals([]);
+    stopCoworkFlow('Cowork cancelado al volver al inicio. Lo que estuviera haciendo el invitado puede quedar a medias.');
     window.electronAPI.cancelCoworkTask();
     finishCoworkCard(false, 'Cowork cancelado.');
   }
