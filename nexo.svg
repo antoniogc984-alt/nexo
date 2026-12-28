@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
+<linearGradient id="bgnexo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c21"/><stop offset="1" stop-color="#0b0b0d"/></linearGradient>
+<radialGradient id="glownexo" cx="0.28" cy="0.18" r="0.9"><stop offset="0" stop-color="#b9a7ff" stop-opacity="0.28"/><stop offset="0.6" stop-color="#b9a7ff" stop-opacity="0"/></radialGradient>
+<radialGradient id="sphnexo" cx="0.36" cy="0.3" r="0.78"><stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#f2f1ec"/><stop offset="1" stop-color="#b9b6c2"/></radialGradient>
+<linearGradient id="accnexo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c5b6ff"/><stop offset="1" stop-color="#b9a7ff"/></linearGradient>
+</defs><rect x="56" y="56" width="912" height="912" rx="216" fill="url(#bgnexo)"/><rect x="56" y="56" width="912" height="912" rx="216" fill="url(#glownexo)"/><rect x="57.5" y="57.5" width="909" height="909" rx="214.5" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="3"/><ellipse cx="512" cy="812" rx="210" ry="34" fill="#000" opacity="0.45"/><circle cx="512" cy="500" r="270" fill="url(#sphnexo)"/><rect x="438.0" y="414.1" width="54.0" height="135.0" rx="27.0" fill="#111316"/><rect x="532.0" y="414.1" width="54.0" height="135.0" rx="27.0" fill="#111316"/></svg>

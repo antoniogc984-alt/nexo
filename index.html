@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Nexo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="node_modules/xterm/css/xterm.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="actualizacion.css" />
+</head>
+<body>
+  <div class="app" id="app">
+
+    <nav class="rail" id="rail">
+      <button class="rail-home" id="rail-home" title="Nexo · inicio">
+        <div id="rail-home-avatar"></div>
+      </button>
+      <div class="rail-sep"></div>
+      <div class="rail-agents" id="rail-agents"></div>
+      <div class="rail-spacer"></div>
+      <button class="rail-palette" id="rail-palette" title="Control (⌘K)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+    </nav>
+
+    <main class="view view-home active" id="view-home">
+      <aside class="home-sidebar">
+        <div class="side-brand"><span>›_ nexo</span><b>agents</b></div>
+
+        <div class="side-label">CONEXIÓN</div>
+        <div class="side-list" id="home-side-connections"></div>
+
+        <div class="side-separator"></div>
+
+        <div class="side-label side-label-row"><span>PROYECTOS</span><span id="home-side-count"></span></div>
+        <div class="side-list side-projects" id="home-side-projects"></div>
+
+        <div class="side-spacer"></div>
+
+        <button class="focus-shortcut" id="home-side-control" type="button">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          <span><strong>Centro de control</strong><small>potencia · modelo · cowork</small></span>
+          <kbd>⌘K</kbd>
+        </button>
+        <div class="side-status"><span class="status-dot ready"></span><span id="home-status-text">agentes disponibles · nexo listo</span></div>
+      </aside>
+
+      <section class="home-main">
+        <header class="topbar home-header">
+          <div class="topbar-breadcrumb home-breadcrumb">
+            <button class="crumb-back" id="btn-project-back" title="Volver a proyectos" style="display:none">‹ proyectos</button>
+            <span class="crumb-strong">NEXO</span><span class="crumb-sep">/</span><span id="home-connection-badge"></span><span id="home-path-text" class="crumb-path"></span>
+          </div>
+          <div class="home-header-actions">
+            <button class="top-btn" id="home-palette-btn">Control <kbd>⌘K</kbd></button>
+            <button class="top-btn btn-quit" id="home-quit-btn" title="Cerrar Nexo y todos sus procesos">Salir</button>
+          </div>
+        </header>
+
+        <div class="content-scroll home-scroll">
+          <div class="home-center level-projects" id="home-center">
+            <section class="hero" id="home-hero">
+              <div class="hero-glow"></div>
+              <div class="hero-orbit" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="hero-text fade-target" id="home-copy">
+                <div class="eyebrow"><span class="tiny-dot"></span><span id="home-kicker">CENTRO DE AGENTES</span></div>
+                <h1>Bienvenido a <em>Nexo</em></h1>
+                <p>Tu punto de conexión con agentes de inteligencia artificial. Elige un proyecto, llama a un agente y conversa con él como en un chat.</p>
+                <div class="home-prompt" id="home-prompt-row">
+                  <span class="home-prompt-mark">nexo ›</span>
+                  <input id="home-input" placeholder="¿con quién trabajamos hoy?" autocomplete="off" spellcheck="false">
+                  <span class="key-hint">↵</span>
+                </div>
+              </div>
+              <div class="hero-avatar" id="home-avatar"></div>
+              <div class="hero-index">NEXO · AGENTS</div>
+            </section>
+
+            <section class="section-block">
+              <div class="section-heading">
+                <div>
+                  <div class="section-kicker" id="home-section-kicker">PASO 1 · PROYECTO</div>
+                  <h2 id="home-section-title">¿Dónde trabajamos hoy?</h2>
+                </div>
+                <span class="section-sub" id="home-section-sub"></span>
+              </div>
+              <div class="home-cards fade-target" id="home-projects"></div>
+              <div class="home-cards fade-target" id="home-cards"></div>
+            </section>
+          </div>
+        </div>
+
+        <footer class="home-footer">
+          <div class="home-footer-hint"><kbd>⌘K</kbd> control <kbd>↵</kbd> abrir <kbd>⌘J</kbd> nuevo chat</div>
+          <button type="button" class="home-footer-brand" id="nexo-version">nexo agents</button>
+        </footer>
+      </section>
+    </main>
+
+    <div class="view view-session" id="view-session">
+      <aside class="session-sidebar" id="session-sidebar">
+        <div class="sidebar-top">
+          <button class="side-back" id="btn-go-home" title="Volver al inicio">‹ Inicio</button>
+          <span class="session-clock" id="session-clock">00:00:00</span>
+          <button class="icon-btn" id="btn-collapse-sidebar" title="Ocultar panel">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15M15.5 10l-2 2 2 2"/></svg>
+          </button>
+        </div>
+
+        <div class="identity" id="session-identity">
+          <div class="identity-avatars" id="identity-avatars"></div>
+          <div class="identity-texts">
+            <div class="identity-name" id="identity-name"></div>
+            <div class="identity-sub" id="identity-sub"></div>
+          </div>
+        </div>
+
+        <div class="sidebar-newchat">
+          <button class="newchat-btn" id="btn-new-chat" type="button">
+            <span><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nuevo chat</span><kbd>⌘J</kbd>
+          </button>
+        </div>
+
+        <div class="conv-header">
+          <span>CONVERSACIONES</span><span class="conv-count" id="conv-count">0</span>
+        </div>
+        <div class="conv-list" id="conv-list"></div>
+
+        <button class="control-card" id="btn-open-control" type="button">
+          <span class="control-card-top"><span>CONTROL</span><kbd>⌘K</kbd></span>
+          <span class="control-card-summary" id="control-summary"></span>
+        </button>
+      </aside>
+
+      <aside class="explorer-panel" id="explorer-panel" hidden>
+        <div class="explorer-header">
+          <span>EXPLORADOR</span>
+          <div class="explorer-header-actions"><button id="git-open" type="button" title="Control de código fuente · ⌘⇧G">GIT</button><span class="explorer-root-name" id="explorer-root"></span></div>
+        </div>
+        <div class="explorer-tree" id="explorer-tree"></div>
+      </aside>
+
+      <section class="session-main">
+        <header class="session-header">
+          <div class="session-path" id="session-path"></div>
+          <div class="session-actions">
+            <div class="chat-view-switch" id="chat-view-switch" hidden>
+              <button type="button" data-view="chat" class="active">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/></svg>Chat
+              </button>
+              <button type="button" data-view="terminal">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m7.5 10 2.5 2-2.5 2M12.5 15h4"/></svg>Terminal
+              </button>
+              <span class="switch-glider" aria-hidden="true"></span>
+            </div>
+            <button class="top-btn" id="session-palette-btn">Control <kbd>⌘K</kbd></button>
+            <button class="top-btn" id="btn-attach">Adjuntar</button>
+            <button class="top-btn btn-danger" id="btn-close-session">Cerrar</button>
+            <button class="top-btn btn-quit" id="session-quit-btn" title="Cerrar Nexo y todos sus procesos">Salir</button>
+          </div>
+        </header>
+
+        <div class="identity-banner" id="identity-banner">
+          <div id="banner-avatar"></div>
+          <div class="identity-banner-copy">
+            <div><span class="banner-name" id="banner-name"></span> <span class="mono-dim" id="banner-version"></span></div>
+            <div class="mono-dim" id="banner-meta"></div>
+          </div>
+          <button class="icon-btn banner-expand-btn" id="btn-expand-sidebar" title="Mostrar panel">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15M13.5 10l2 2-2 2"/></svg>
+          </button>
+        </div>
+
+        <div class="workspace-shell" id="workspace-shell">
+          <div id="terminal-container">
+            <div class="workspace-panel-label">
+              <span id="terminal-panel-kind">AGENTE</span>
+              <div class="floating-chat-controls">
+                <div class="terminal-tabs" id="terminal-tabs" hidden></div>
+                <button id="terminal-new-tab" class="terminal-new-tab" type="button" title="Nueva terminal" hidden>+</button>
+                <span id="terminal-agent-label">chat activo</span>
+                <button id="terminal-copy" type="button" title="Selecciona texto de la terminal para copiarlo" aria-label="Copiar texto seleccionado" disabled>Copiar</button>
+                <button id="terminal-minimize" type="button" title="Minimizar chat" aria-label="Minimizar chat">—</button>
+              </div>
+            </div>
+            <div id="terminal-host" aria-label="Terminal del agente"></div>
+            <section id="agent-chat" class="agent-chat" hidden aria-label="Conversación del agente">
+              <div class="chat-backdrop" aria-hidden="true"></div>
+              <div id="chat-messages" class="chat-messages" role="log" aria-live="polite"></div>
+              <div id="chat-traveler" class="chat-traveler" aria-hidden="true"></div>
+              <button id="chat-scroll-bottom" class="chat-scroll-bottom" type="button" hidden title="Ir al último mensaje">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+              </button>
+              <div id="chat-drop-zone" class="chat-drop-zone" hidden><span>↓</span><strong>Suelta los archivos aquí</strong><small>Se añadirán a tu próximo mensaje</small></div>
+              <div id="chat-activity" class="chat-activity" hidden>
+                <div class="chat-activity-head"><span class="chat-live-dot"></span><span id="chat-activity-title">Actividad del agente</span></div>
+                <pre id="chat-activity-output"></pre>
+              </div>
+              <div id="chat-agent-state" class="chat-agent-state" hidden>
+                <span id="chat-agent-state-text"></span>
+                <button id="chat-agent-retry" type="button" hidden>Reiniciar agente</button>
+              </div>
+              <form id="chat-form" class="chat-form">
+                <div id="chat-attachments" class="chat-attachments" hidden></div>
+                <textarea id="chat-input" rows="1" placeholder="Escribe a tu agente…" aria-label="Mensaje para el agente"></textarea>
+                <div class="chat-toolbar">
+                  <button type="button" id="chat-attach" class="chat-attach" title="Adjuntar archivos" aria-label="Adjuntar archivos">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>
+                  </button>
+                  <button type="button" id="chat-alexa" class="chat-alexa" title="Seguir esta conversación por voz con Alexa" aria-label="Seguir esta conversación por voz con Alexa" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 12.5a3 3 0 0 0 6 0"/><path d="M12 7.5v1.5"/></svg>
+                  </button>
+                  <span class="chat-chip" id="chat-agent-chip"></span>
+                  <span class="chat-chip chat-chip-model" id="chat-model-chip"></span>
+                  <span class="chat-hint"><kbd>↵</kbd> enviar <kbd>⇧↵</kbd> salto</span>
+                  <button type="submit" id="chat-send" class="chat-send">
+                    <span class="chat-send-label">Enviar</span>
+                    <svg class="chat-send-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+                    <svg class="chat-stop-icon" viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+                  </button>
+                </div>
+                <div id="chat-attach-status" class="chat-attach-status" hidden></div>
+              </form>
+            </section>
+          </div>
+
+          <section class="editor-pane" id="editor-pane" hidden>
+          <div class="editor-tabbar">
+            <div class="editor-tabs" id="editor-tabs"></div>
+            <div class="editor-actions">
+              <button class="link-btn" id="editor-reload" title="Volver a leer el archivo">↻ Recargar</button>
+              <button class="btn-outline editor-save" id="editor-save">Guardar <span class="dim">⌘S</span></button>
+            </div>
+          </div>
+          <div class="editor-breadcrumb" id="editor-breadcrumb"></div>
+          <div class="editor-loading" id="editor-loading" hidden></div>
+          <div class="editor-workspace" id="editor-workspace">
+            <div id="editor-host"></div>
+            <section class="problems-panel" id="problems-panel" hidden>
+              <div class="problems-header">
+                <span>PROBLEMAS <span id="problems-count">0</span></span>
+                <div>
+                  <button class="problems-filter active" data-severity="all" type="button">Todos</button>
+                  <button class="problems-filter" data-severity="error" type="button">Errores</button>
+                  <button class="problems-filter" data-severity="warning" type="button">Avisos</button>
+                  <button class="problems-close" id="problems-close" type="button" title="Cerrar">×</button>
+                </div>
+              </div>
+              <div class="problems-list" id="problems-list"></div>
+            </section>
+          </div>
+          <div class="editor-status">
+            <span id="editor-message">Listo</span>
+            <span><button id="problems-toggle" class="problems-toggle" type="button">✓ 0 problemas</button> · <span id="editor-position">Ln 1, Col 1</span> · UTF-8 · <span id="editor-language">Texto</span></span>
+          </div>
+          </section>
+        </div>
+
+        <div class="status-bar">
+          <div class="status-left">
+            <span class="status-pill" id="status-pill"><span class="status-dot" id="status-dot"></span><span id="status-label">listo</span></span>
+            <span id="status-power"></span>
+            <span id="status-model"></span>
+            <span id="status-cowork"></span>
+            <span id="status-lsp">LSP · iniciando</span>
+          </div>
+          <div class="status-right"><span class="perm-free">›› permisos libres</span></div>
+        </div>
+        <div class="cowork-notice" id="cowork-notice" hidden>
+          <span id="cowork-notice-text"></span>
+          <button id="cowork-notice-close" type="button" aria-label="Cerrar aviso">×</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="nexo-companion" id="nexo-companion" aria-hidden="true">
+      <div class="nexo-companion-shadow"></div>
+      <div class="nexo-companion-inner" id="nexo-companion-inner"><div id="nexo-companion-mount"></div></div>
+      <div class="nexo-bubble" id="nexo-bubble"></div>
+    </div>
+
+    <div class="palette-overlay" id="palette-overlay">
+      <div class="palette-panel" id="palette-panel">
+        <div class="palette-header">
+          <div id="palette-avatar"></div>
+          <div class="palette-heading">
+            <span class="palette-kicker">CENTRO DE CONTROL</span>
+            <span class="palette-title" id="palette-title">control</span>
+          </div>
+          <button class="esc-btn" id="palette-close" type="button">esc</button>
+        </div>
+        <div class="palette-body">
+          <section class="palette-section">
+            <div class="section-row"><span>CONEXIÓN</span><span id="connection-hint" class="dim"></span></div>
+            <div class="segmented" id="connection-segmented"></div>
+            <div class="migrate-list" id="connection-list"></div>
+            <form class="connection-form" id="connection-form">
+              <input id="connection-name-input" placeholder="nombre (ej. mi servidor)" autocomplete="off" spellcheck="false">
+              <input id="connection-cmd-input" placeholder="comando ssh (ej. ssh usuario@servidor)" autocomplete="off" spellcheck="false">
+              <button class="btn-outline" type="submit">Guardar</button>
+            </form>
+            <div class="connection-error dim" id="connection-error"></div>
+          </section>
+
+          <section class="palette-section">
+            <div class="section-row"><span>POTENCIA</span><span id="power-hint" class="dim"></span></div>
+            <div class="segmented" id="power-segmented"></div>
+          </section>
+
+          <section class="palette-section">
+            <div class="section-row"><span>MODELO</span></div>
+            <div class="pills" id="model-pills"></div>
+          </section>
+
+          <section class="palette-section">
+            <div class="section-row">
+              <span id="cowork-section-title">COWORK · REVISIÓN</span>
+              <button class="switch" id="cowork-switch" type="button"><span class="switch-knob"></span></button>
+            </div>
+            <div class="segmented cowork-modes" id="cowork-mode-segmented"></div>
+            <div class="cowork-mode-help" id="cowork-mode-help"></div>
+            <input class="cowork-delegate-input" id="cowork-delegate-input" placeholder="subtarea para el segundo agente…" autocomplete="off" spellcheck="false" hidden>
+            <div class="partner-grid" id="partner-grid"></div>
+          </section>
+
+          <section class="palette-section">
+            <div class="section-row"><span>MIGRAR CONVERSACIÓN</span><span id="migrate-hint" class="dim"></span></div>
+            <div class="migrate-list" id="migrate-list"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="quick-open-overlay" id="quick-open-overlay">
+      <div class="quick-open-panel">
+        <div class="quick-open-input-row"><span>›</span><input id="quick-open-input" placeholder="Buscar archivo por nombre…" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
+        <div class="quick-open-results" id="quick-open-results"></div>
+        <div class="quick-open-footer"><span>↑↓ navegar</span><span>↵ abrir</span><span>⌘P archivos</span></div>
+      </div>
+    </div>
+
+    <div class="project-search-overlay" id="project-search-overlay">
+      <div class="project-search-panel">
+        <div class="project-search-header">
+          <span>⌕</span><input id="project-search-input" placeholder="Buscar texto en el proyecto…" autocomplete="off" spellcheck="false">
+          <button class="link-btn" id="project-replace-toggle" type="button">Reemplazar</button>
+          <button class="esc-btn" id="project-search-close" type="button">esc</button>
+        </div>
+        <div class="project-replace-row" id="project-replace-row" hidden>
+          <input id="project-replace-input" placeholder="Reemplazar por…" autocomplete="off" spellcheck="false">
+          <button class="btn-outline" id="project-replace-preview" type="button">Vista previa</button>
+          <button class="btn-outline btn-danger" id="project-replace-apply" type="button">Aplicar…</button>
+        </div>
+        <div class="project-search-summary" id="project-search-summary">Escribe al menos 2 caracteres</div>
+        <div class="project-search-results" id="project-search-results"></div>
+        <div class="quick-open-footer"><span>↑↓ navegar</span><span>↵ abrir resultado</span><span>⌘⇧F buscar</span></div>
+      </div>
+    </div>
+
+    <div class="git-overlay" id="git-overlay">
+      <div class="git-panel">
+        <header class="git-header"><span>CONTROL DE CÓDIGO FUENTE</span><span id="git-branch"></span><button class="esc-btn" id="git-close" type="button">esc</button></header>
+        <div class="git-body">
+          <aside class="git-sidebar">
+            <div class="git-toolbar"><span id="git-summary">Git</span><button class="link-btn" id="git-refresh" type="button">↻</button></div>
+            <div class="git-files" id="git-files"></div>
+            <form class="git-commit" id="git-commit-form">
+              <textarea id="git-commit-message" placeholder="Mensaje del commit…" rows="3"></textarea>
+              <button class="btn-outline" id="git-commit-button" type="submit">Commit staged</button>
+            </form>
+          </aside>
+          <section class="git-diff-pane">
+            <div class="git-diff-header" id="git-diff-header">Selecciona un archivo para revisar sus cambios</div>
+            <pre class="git-diff" id="git-diff"></pre>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="browser-overlay" id="browser-overlay">
+      <div class="browser-panel" id="browser-panel">
+        <div class="browser-header">
+          <span id="browser-title">Elegir carpeta</span>
+          <button class="esc-btn" id="browser-close" type="button">esc</button>
+        </div>
+        <div class="browser-path" id="browser-path"></div>
+        <div class="browser-list" id="browser-list"></div>
+        <form class="browser-footer" id="browser-footer">
+          <input id="browser-name" placeholder="nombre del proyecto" autocomplete="off" spellcheck="false">
+          <button class="btn-outline" id="browser-choose" type="submit">Usar esta carpeta</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="node_modules/xterm/lib/xterm.js"></script>
+  <script src="node_modules/xterm-addon-fit/lib/xterm-addon-fit.js"></script>
+  <script src="node_modules/xterm-addon-webgl/lib/xterm-addon-webgl.js"></script>
+  <script src="node_modules/marked/lib/marked.umd.js"></script>
+  <script src="node_modules/dompurify/dist/purify.min.js"></script>
+  <script src="avatar.bundle.js"></script>
+  <script src="code-editor.bundle.js"></script>
+  <script src="sftp-transfer.js"></script>
+  <script src="renderer.js"></script>
+  <script src="actualizacion-ui.js"></script>
+</body>
+</html>

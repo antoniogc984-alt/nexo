@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nexo Quick</title>
+  <link rel="stylesheet" href="quick.css">
+</head>
+<body>
+  <main class="quick-shell">
+    <header class="quick-header">
+      <div><span class="status-dot"></span><strong>Nexo</strong><span class="subtitle">acceso rápido</span></div>
+      <div class="header-actions">
+        <button id="open-full" title="Abrir Nexo completo" aria-label="Abrir Nexo completo">↗</button>
+        <button id="close" title="Cerrar" aria-label="Cerrar">×</button>
+      </div>
+    </header>
+
+    <section class="terminal-panel">
+      <div class="terminal-tabbar">
+        <div class="terminal-tab"><span class="terminal-glyph">›_</span> quick-session</div>
+        <div class="terminal-path">~/nexo</div>
+      </div>
+      <div class="terminal-body">
+        <button class="avatar-wrap" id="quick-avatar" aria-label="Interactuar con Nexo"></button>
+        <div class="terminal-session">
+          <div class="terminal-status"><span class="prompt-symbol">●</span> nexo conectado <span class="separator">·</span> <span id="active-agent-label">claude</span></div>
+          <section class="result" id="result" aria-live="polite">
+            <div class="empty-state">Escribe una instrucción para comenzar.</div>
+          </section>
+          <div class="command-line">
+            <span class="shell-prompt">❯</span>
+            <textarea id="prompt" rows="1" placeholder="consulta o trabajo rápido…" autofocus></textarea>
+            <button id="send" aria-label="Ejecutar">↵</button>
+          </div>
+        </div>
+      </div>
+      <footer class="terminal-footer">
+        <div class="mode-switch" role="group" aria-label="Tipo de solicitud">
+          <button class="mode active" data-mode="consult">consulta</button>
+          <button class="mode" data-mode="work">trabajo</button>
+        </div>
+        <nav class="agents" aria-label="Agente predeterminado">
+          <button data-agent="claude" class="active"><i class="agent-mark claude"></i>Claude</button>
+          <button data-agent="codex"><i class="agent-mark codex"></i>Codex</button>
+          <button data-agent="antigravity"><i class="agent-mark antigravity"></i>Antigravity</button>
+          <button data-agent="terminal"><i class="agent-mark terminal"></i>Terminal</button>
+        </nav>
+      </footer>
+    </section>
+  </main>
+  <script src="avatar.bundle.js"></script>
+  <script src="avatar-bridge.js"></script>
+  <script src="quick.js"></script>
+</body>
+</html>

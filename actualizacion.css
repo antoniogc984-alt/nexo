@@ -1,0 +1,19 @@
+.act-aviso { font-family: 'DM Sans', 'Segoe UI', sans-serif; position: fixed; right: 20px; bottom: 52px; z-index: 9000; width: 320px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 14px 36px rgba(0, 0, 0, .45); animation: act-entra .24s var(--ease-out); }
+.act-aviso[hidden] { display: none; }
+.act-aviso strong { display: block; font-size: 14px; font-weight: 600; }
+.act-aviso p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.act-aviso .act-notas { max-height: 132px; overflow-y: auto; white-space: pre-line; }
+.act-aviso .act-version, .act-aviso .act-nota { color: var(--muted); }
+.act-aviso.act-error strong { color: var(--danger); }
+.act-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.act-btn { padding: 8px 14px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.act-btn:hover { background: var(--hover); }
+.act-btn-si { border-color: var(--text); background: var(--text); color: var(--bg); font-weight: 600; }
+.act-btn-si:hover { background: #fff; }
+.act-btn:focus-visible, #nexo-version:focus-visible { outline: 2px solid var(--ok); outline-offset: 2px; }
+.act-barra { height: 5px; margin-top: 12px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.act-barra i { display: block; height: 100%; background: var(--ok); }
+#nexo-version { padding: 0; border: 0; background: none; cursor: pointer; text-align: inherit; }
+#nexo-version:hover { color: var(--text); }
+@keyframes act-entra { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .act-aviso { animation: none; } }
